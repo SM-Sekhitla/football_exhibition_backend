@@ -34,6 +34,12 @@ def persist_images(db, value):
     return value
 
 
+def pitch_key(value):
+    match=re.fullmatch(r'(?:field|pitch)\s*([12ab])',value.strip(),re.IGNORECASE)
+    if match: return 'field-a' if match[1].lower() in ('1','a') else 'field-b'
+    return value.strip().casefold()
+
+
 def validate_fixtures(db, fixtures):
     teams = {t['id']:t for t in document(db,'teams')}
     slots = []
@@ -62,7 +68,7 @@ def validate_fixtures(db, fixtures):
         if f['status']=='Upcoming': f.pop('homeScore',None); f.pop('awayScore',None)
         if f['status']=='Cancelled': continue
         for other_day,other in slots:
-            if day==other_day and f['time']==other['time'] and (f['pitch'].strip().casefold()==other['pitch'].strip().casefold() or (set([f['homeId'],f['awayId']])-{''}) & (set([other['homeId'],other['awayId']])-{''})): raise HTTPException(409,'A team or pitch is already scheduled at this time')
+            if day==other_day and f['time']==other['time'] and (pitch_key(f['pitch'])==pitch_key(other['pitch']) or (set([f['homeId'],f['awayId']])-{''}) & (set([other['homeId'],other['awayId']])-{''})): raise HTTPException(409,'A team or pitch is already scheduled at this time')
         slots.append((day,f))
 
 

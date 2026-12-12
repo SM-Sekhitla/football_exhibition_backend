@@ -20,13 +20,13 @@ def programme(ids, day):
         for pitch, (home, away) in enumerate(pairs, 1):
             fixtures.append(dict(id=f'league-{len(fixtures)+1:02}', stage='League', group='League',
                                  homeId=ids[home], awayId=ids[away], date=day, time=time,
-                                 pitch=f'Field {pitch}', status='Upcoming'))
+                                 pitch=f'Field {chr(64+pitch)}', status='Upcoming'))
     for i, seeds in enumerate([('1st place','4th place'), ('2nd place','3rd place')], 1):
         fixtures.append(dict(id=f'league-semi-{i}', stage='Semi Final', group='Knockout', homeId='', awayId='',
-                             homeLabel=seeds[0], awayLabel=seeds[1], date=day, time='18:00', pitch=f'Field {i}', status='Upcoming'))
+                             homeLabel=seeds[0], awayLabel=seeds[1], date=day, time='18:00', pitch=f'Field {chr(64+i)}', status='Upcoming'))
     fixtures.append(dict(id='league-final', stage='Final', group='Knockout', homeId='', awayId='',
                          homeLabel='Winner of semi-final 1', awayLabel='Winner of semi-final 2',
-                         date=day, time='18:40', pitch='Field 1', status='Upcoming'))
+                         date=day, time='18:40', pitch='Field A', status='Upcoming'))
     return fixtures
 
 

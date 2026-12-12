@@ -152,3 +152,13 @@ def test_setup_can_archive_prior_fixtures_only_when_explicit(client):
     assert client.get('/api/v1/admin/league/archive').json()['fixtures']==previous
     public=client.get('/api/v1/public/bootstrap').json()['data']
     assert '_leagueArchive' not in public
+
+
+def test_field_aliases_cannot_double_book_a_pitch(client):
+    snapshot=setup(client)
+    fixtures=snapshot['data']['fixtures']
+    assert fixtures[0]['pitch']=='Field A' and fixtures[1]['pitch']=='Field B'
+    fixtures[1]['pitch']='Pitch 1'
+    response=save(client,fixtures,snapshot)
+    assert response.status_code==409
+    assert client.get('/api/v1/admin/bootstrap').json()['data']['fixtures'][1]['pitch']=='Field B'
