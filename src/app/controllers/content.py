@@ -1,4 +1,6 @@
 import copy
+from uuid import uuid4
+from app.schemas.content import QuickTeam
 import re
 from datetime import datetime
 from fastapi import Depends, HTTPException, Request
@@ -101,7 +103,7 @@ def save_document_for_user(key,request,db,payload,user):
         value = {**document(db,key),**value}
     if key == 'teams':
         old = {t['id']:t for t in document(db,'teams')}
-        if set(t['id'] for t in value) != set(old): raise HTTPException(403,'Teams are created through application approval and removed individually')
+        if set(t['id'] for t in value) != set(old): raise HTTPException(403,'Use Add Team or application approval to create teams; remove teams individually')
         for team in value:
             previous = old[team['id']]
             if any(v!=previous.get(k) for k,v in team.items() if k!='group') or set(team)!=set(previous): raise HTTPException(422,'Only group assignment can be edited here')
@@ -154,6 +156,23 @@ def banking(body: BankingUpdate, request: Request, db: DB, user=Depends(require(
     value = document(db,'settings'); value['banking'] = body.banking.model_dump()
     db.get(Document,'settings').value = value
     audit(db,'banking','Banking details changed after password confirmation',user.id,request.state.request_id); db.commit()
+    return snapshot(db,user)
+
+
+def add_team(body: QuickTeam, request: Request, db: DB, user=Depends(require('operations:write'))):
+    lock_operations(db)
+    teams=document(db,'teams')
+    name=' '.join(body.name.split())
+    if any(' '.join(team['name'].split()).casefold()==name.casefold() for team in teams):
+        raise HTTPException(409,'A team with this name already exists')
+    if len(teams)>=document(db,'settings')['numberOfTeams']:
+        raise HTTPException(409,'Tournament capacity reached. Update the number of teams in settings first.')
+    reserve(db,'teams')
+    teams.append(dict(id=str(uuid4()),name=name,short=''.join(word[0] for word in name.split())[:3].upper(),
+                      captain='',city='',group='League' if document(db,'settings').get('competitionFormat')=='League' else 'Unassigned',logo='',players=[]))
+    db.get(Document,'teams').value=teams
+    audit(db,'teams','Official team added directly by staff',user.id,request.state.request_id)
+    db.commit()
     return snapshot(db,user)
 
 

@@ -79,6 +79,7 @@ def review(kind: str, identifier: str, body: Review, db: DB, request: Request, u
         if body.status == 'Approved':
             if body.paymentStatus != 'Verified': raise HTTPException(422,'Verify the spot booking payment before approving the team')
             if not any(t['id'] == team_id for t in teams):
+                if any(' '.join(t['name'].split()).casefold()==' '.join(value['teamName'].split()).casefold() for t in teams): raise HTTPException(409,'An official team with this name already exists. Use the existing team for fixtures.')
                 if len(teams) >= document(db,'settings')['numberOfTeams']: raise HTTPException(409,'Tournament capacity reached')
                 team_id = str(uuid4())
                 teams.append({'id':team_id,'name':value['teamName'],'short':''.join(n[0] for n in value['teamName'].split())[:3].upper(),'captain':value['captain'],'city':value['city'],'group':'Unassigned','logo':value.get('logo') or '','players':[{'id':f'{team_id}-{i}','name':n,'number':i+1,'position':'GK' if i==0 else 'FW'} for i,n in enumerate(value['players'])]})

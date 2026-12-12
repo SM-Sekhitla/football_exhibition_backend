@@ -51,3 +51,5 @@ router.add_api_route('/admin/league/setup',league.setup,methods=['POST'],tags=['
 router.add_api_route('/admin/league/advance',league.advance,methods=['POST'],tags=['operations'])
 
 router.add_api_route('/admin/league/archive',league.archive,methods=['GET'],tags=['operations'])
+
+router.add_api_route('/admin/teams',content.add_team,methods=['POST'],status_code=201,tags=['operations'])

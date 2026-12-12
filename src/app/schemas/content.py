@@ -14,11 +14,14 @@ class Team(Model):
     id: str = Field(min_length=1,max_length=80)
     name: str = Field(min_length=1,max_length=100)
     short: str = Field(min_length=1,max_length=10)
-    captain: str = Field(min_length=1,max_length=100)
-    city: str = Field(min_length=1,max_length=100)
+    captain: str = Field(max_length=100)
+    city: str = Field(max_length=100)
     group: Literal['Unassigned','League','Group A','Group B','Group C','Group D']
     logo: str = Field(max_length=28_000_000)
-    players: list[Player] = Field(min_length=5,max_length=8)
+    players: list[Player] = Field(max_length=8)
+
+class QuickTeam(Model):
+    name: str = Field(min_length=1,max_length=100)
 
 class Fixture(Model):
     id: str = Field(min_length=1,max_length=80)
