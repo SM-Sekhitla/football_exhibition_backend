@@ -42,12 +42,18 @@ def snapshot(db, user=None):
         if key in ('vendors','gallery') and 'content:read' not in permissions: value = [x for x in value if x.get('visible')]
         result[key] = value; revisions[key] = row.revision
     if 'operations:read' in permissions:
+        result['leagueArchiveAvailable']=db.get(Document,'_leagueArchive') is not None
         for key in ('teamRegs','vendorRegs'):
             result[key] = [r.value for r in db.scalars(select(Record).where(Record.collection == key)).all()]
             revisions[key] = db.get(Document,key).revision
     if 'logs:read' in permissions:
         from datetime import datetime, timezone
         result['activity'] = [{'id':r.id,'message':r.message,'createdAt':datetime.fromtimestamp(r.created,timezone.utc).isoformat()} for r in db.scalars(select(Audit).order_by(Audit.created.desc()).limit(8))]
+    if result.get('settings',{}).get('competitionFormat')=='League':
+        from app.services.league import resolved_table, complete
+        decision=db.get(Document,'_leagueDecision')
+        result['leagueTable']=resolved_table(result.get('teams',[]),result.get('fixtures',[]),decision.value if decision else None)
+        result['leagueComplete']=complete(result.get('teams',[]),result.get('fixtures',[]))
     result['uploadPolicy'] = {'proof': {'maxSizeBytes':settings.max_document_size_mb*1024*1024,'types':settings.proof_types},'image':{'maxSizeBytes':settings.max_branding_image_size_mb*1024*1024,'types':settings.image_types}}
     return {'data': result, 'revisions': revisions}
 

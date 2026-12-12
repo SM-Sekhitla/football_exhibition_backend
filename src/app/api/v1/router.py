@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import text
 from app.api.deps import DB, CurrentUser
-from app.controllers import admin, auth, content, registrations
+from app.controllers import admin, auth, content, registrations, league
 
 router=APIRouter()
 router.add_api_route('/auth/login',auth.login,methods=['POST'],tags=['auth'])
@@ -46,3 +46,8 @@ router.add_api_route('/admin/email-jobs/{identifier}/retry',admin.retry_email,me
 def health(db: DB):
     db.execute(text('SELECT 1'))
     return {'status':'ok'}
+
+router.add_api_route('/admin/league/setup',league.setup,methods=['POST'],tags=['operations'])
+router.add_api_route('/admin/league/advance',league.advance,methods=['POST'],tags=['operations'])
+
+router.add_api_route('/admin/league/archive',league.archive,methods=['GET'],tags=['operations'])

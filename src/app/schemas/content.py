@@ -16,16 +16,19 @@ class Team(Model):
     short: str = Field(min_length=1,max_length=10)
     captain: str = Field(min_length=1,max_length=100)
     city: str = Field(min_length=1,max_length=100)
-    group: Literal['Unassigned','Group A','Group B','Group C','Group D']
+    group: Literal['Unassigned','League','Group A','Group B','Group C','Group D']
     logo: str = Field(max_length=28_000_000)
     players: list[Player] = Field(min_length=5,max_length=8)
 
 class Fixture(Model):
     id: str = Field(min_length=1,max_length=80)
-    stage: Literal['Group Stage','Quarter Final','Semi Final','Final']
-    group: Literal['Group A','Group B','Group C','Group D','Knockout']
+    stage: Literal['League','Group Stage','Quarter Final','Semi Final','Final']
+    group: Literal['League','Group A','Group B','Group C','Group D','Knockout']
     homeId: str
     awayId: str
+    homeLabel: str = Field(default='',max_length=100)
+    awayLabel: str = Field(default='',max_length=100)
+    winnerId: str = Field(default='',max_length=80)
     date: str = Field(min_length=1,max_length=40)
     time: str = Field(pattern=r'^\d{2}:\d{2}$')
     pitch: str = Field(min_length=1,max_length=100)
@@ -101,6 +104,7 @@ class Branding(Model):
     favicon: str
 
 class SettingsSchema(Model):
+    competitionFormat: Literal['Groups','League'] = 'Groups'
     banking: dict[str,str]
     registrationPrerequisites: str = Field(min_length=1,max_length=20_000)
     lifecycle: Literal['Pre Tournament','Matchday','Completed']

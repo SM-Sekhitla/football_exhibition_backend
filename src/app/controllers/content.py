@@ -37,11 +37,12 @@ def validate_fixtures(db, fixtures):
     slots = []
     for f in fixtures:
         if any(key not in f for key in ('homeId','awayId','date','time','pitch','stage','group','status')): raise HTTPException(422,'Incomplete fixture')
-        if f['homeId'] not in teams or f['awayId'] not in teams or f['homeId']==f['awayId']: raise HTTPException(422,'Choose two different official teams')
+        if not (f['stage'] in ('Semi Final','Final') and f['status']=='Upcoming' and not f['homeId'] and not f['awayId']) and (f['homeId'] not in teams or f['awayId'] not in teams or f['homeId']==f['awayId']): raise HTTPException(422,'Choose two different official teams')
         if f['status'] not in ('Upcoming','Live','Half Time','Full Time','Cancelled'): raise HTTPException(422,'Invalid fixture status')
-        if f['stage'] not in ('Group Stage','Quarter Final','Semi Final','Final'): raise HTTPException(422,'Invalid fixture stage')
+        if f['stage'] not in ('League','Group Stage','Quarter Final','Semi Final','Final'): raise HTTPException(422,'Invalid fixture stage')
         if f['stage']=='Group Stage' and any(teams[x]['group']!=f['group'] for x in (f['homeId'],f['awayId'])): raise HTTPException(422,'Both teams must belong to the fixture group')
-        if f['stage']!='Group Stage' and f['group']!='Knockout': raise HTTPException(422,'Knockout games must use the Knockout group')
+        if f['stage']=='League' and f['group']!='League': raise HTTPException(422,'League matches must use the League group')
+        if f['stage'] not in ('League','Group Stage') and f['group']!='Knockout': raise HTTPException(422,'Knockout games must use the Knockout group')
         try:
             day = datetime.fromisoformat(f['date']).date() if re.match(r'^\d{4}-',f['date']) else datetime.strptime(f['date'],'%d %b %Y').date()
             datetime.strptime(f['time'],'%H:%M')
@@ -51,10 +52,15 @@ def validate_fixtures(db, fixtures):
             score=f.get(key)
             if score is not None and (type(score) is not int or score<0): raise HTTPException(422,'Scores must be non-negative integers')
         if f['status']=='Full Time' and any(f.get(k) is None for k in ('homeScore','awayScore')): raise HTTPException(422,'Completed matches require both scores')
+        if f.get('winnerId'):
+            if f['stage'] not in ('Semi Final','Final') or f['status']!='Full Time' or f['winnerId'] not in (f['homeId'],f['awayId']): raise HTTPException(422,'Select a winner only for a completed knockout match')
+            hs,aws=f['homeScore'],f['awayScore']
+            if hs!=aws and f['winnerId']!=(f['homeId'] if hs>aws else f['awayId']): raise HTTPException(422,'Winner must match the final score')
+        if f['status']=='Full Time' and f['stage'] in ('Semi Final','Final') and f['homeScore']==f['awayScore'] and not f.get('winnerId'): raise HTTPException(422,'Select the winner of the knockout tiebreak')
         if f['status']=='Upcoming': f.pop('homeScore',None); f.pop('awayScore',None)
         if f['status']=='Cancelled': continue
         for other_day,other in slots:
-            if day==other_day and f['time']==other['time'] and (f['pitch'].strip().casefold()==other['pitch'].strip().casefold() or set([f['homeId'],f['awayId']]) & set([other['homeId'],other['awayId']])): raise HTTPException(409,'A team or pitch is already scheduled at this time')
+            if day==other_day and f['time']==other['time'] and (f['pitch'].strip().casefold()==other['pitch'].strip().casefold() or (set([f['homeId'],f['awayId']])-{''}) & (set([other['homeId'],other['awayId']])-{''})): raise HTTPException(409,'A team or pitch is already scheduled at this time')
         slots.append((day,f))
 
 
@@ -99,12 +105,35 @@ def save_document_for_user(key,request,db,payload,user):
         for team in value:
             previous = old[team['id']]
             if any(v!=previous.get(k) for k,v in team.items() if k!='group') or set(team)!=set(previous): raise HTTPException(422,'Only group assignment can be edited here')
-            if team.get('group') not in ('Unassigned','Group A','Group B','Group C','Group D'): raise HTTPException(422,'Invalid team group')
+            if team.get('group') not in ('Unassigned','League','Group A','Group B','Group C','Group D'): raise HTTPException(422,'Invalid team group')
         # Group changes cannot invalidate already scheduled matches.
         db.get(Document,key).value = value
         validate_fixtures(db,document(db,'fixtures'))
     if key == 'fixtures':
+        if document(db,'settings').get('competitionFormat')=='League':
+            previous=document(db,'fixtures')
+            for source,target in [('League','Semi Final'),('Semi Final','Final')]:
+                assigned=any(f['stage']==target and (f['homeId'] or f['awayId']) for f in value)
+                fields=('id','homeId','awayId','status','homeScore','awayScore','winnerId')
+                signature=lambda matches: sorted([tuple(str(f.get(k,'')) for k in fields) for f in matches if f['stage']==source])
+                if assigned and signature(previous)!=signature(value):
+                    raise HTTPException(409,'Clear downstream knockout participants before correcting their qualifying results')
         validate_fixtures(db,value)
+        if document(db,'settings').get('competitionFormat')=='League':
+            from app.services.league import complete, resolved_table
+            teams=document(db,'teams')
+            decision=db.get(Document,'_leagueDecision')
+            rows=resolved_table(teams,value,decision.value if decision else None)
+            semis=[f for f in value if f['stage']=='Semi Final' and f['homeId']]
+            if semis:
+                if not complete(teams,value) or any(r['unresolved'] for r in rows): raise HTTPException(409,'Complete and resolve the league before assigning semi-finalists')
+                order=[r['teamId'] for r in rows]
+                expected={'league-semi-1':(order[0],order[3]),'league-semi-2':(order[1],order[2])}
+                if any(expected.get(f['id'])!=(f['homeId'],f['awayId']) for f in semis): raise HTTPException(422,'Semi-finals must be 1st vs 4th and 2nd vs 3rd')
+            for final in [f for f in value if f['stage']=='Final' and f['homeId']]:
+                if len(semis)!=2 or any(f['status']!='Full Time' for f in semis): raise HTTPException(409,'Complete both semi-finals before assigning finalists')
+                winners={f.get('winnerId') or (f['homeId'] if f['homeScore']>f['awayScore'] else f['awayId']) for f in semis}
+                if {final['homeId'],final['awayId']}!=winners: raise HTTPException(422,'The final must contain the two semi-final winners')
     if key == 'posts':
         # Optimised editor images embedded in HTML are persisted as public assets.
         for post in value:
